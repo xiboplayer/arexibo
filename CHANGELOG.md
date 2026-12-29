@@ -1,14 +1,17 @@
 # Changelog
 
-## 0.4.2 - Nov 2026
+## 0.5.1 - upcoming
 
-- Packaging-only release: RPMs built for Fedora 44 and 45.
+- Implement `--no-verify` for WebSocket XMR.
+- Reconnect to WebSocket XMR after errors or timeout.
 
-## 0.4.1 - Sep 2026
+## 0.5.0 - Apr 2026
 
-- First packaged 0.4.x release; v0.4.0 was tagged but no RPM/DEB was ever built.
-- Semver-compatible crate refresh (`cargo update`).
-- RPMs built for Fedora 43 and 44.
+- Implement WebSocket XMR protocol.
+- Reimplement ZMTP for ZMQ XMR to avoid relying on non-updated zeromq
+  crate.
+- Fix a few bugs found by the "xibo-players/arexibo" fork, thanks to
+  Pau Aliagas.
 
 ## 0.4.0 - Apr 2026
 

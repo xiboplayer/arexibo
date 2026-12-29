@@ -3,7 +3,7 @@
 
 //! Main collect loop that also processes XMR requests.
 
-use std::{fmt, fs, path::{Path, PathBuf}, thread, time::Duration};
+use std::{fmt, fs, path::{Path, PathBuf}, time::Duration};
 use anyhow::{bail, Context, Result};
 use crossbeam_channel::{after, never, select, tick, Receiver, Sender};
 use itertools::Itertools;
@@ -65,9 +65,8 @@ pub struct Handler {
     layouts: Vec<i64>,
     current_layout: i64,
     shell_process: Option<Popen>,
-    /// Outcome of the most recently run player command (None if no
-    /// command has run yet in this lifetime). Included in every
-    /// collection-cycle status report. Fixes #25.
+    /// Outcome of the most recently run player command, None if no command has
+    /// run yet in this lifetime.
     last_command_success: Option<bool>,
 }
 
@@ -121,8 +120,7 @@ impl Handler {
         // if we got settings, we are registered and authorized
         if let Some(settings) = res {
             // create the XMR manager which sends us updates via channel
-            let (manager, xmr) = xmr::Manager::new(cms, &settings.xmr_network_address, privkey)?;
-            thread::spawn(|| manager.run());
+            let xmr = xmr::start(cms, &settings, privkey, no_verify)?;
 
             settings.to_file(&setting_file).context("writing player settings")?;
 
@@ -315,10 +313,6 @@ impl Handler {
             currentLayoutId: self.current_layout,
             availableSpace: avail,
             totalSpace: total,
-            // If no command has run yet this lifetime, report success=true
-            // (no failure to report). Matches Xibo's public-player
-            // convention: absence of a failure is not itself a failure.
-            // Fixes #25.
             lastCommandSuccess: self.last_command_success.unwrap_or(true),
             deviceName: &self.settings.display_name,
             timeZone: &util::timezone(),
@@ -333,7 +327,8 @@ impl Handler {
     fn schedule_check(&mut self) {
         let new_layouts = self.schedule.layouts_now();
         if new_layouts != self.layouts {
-            log::info!("new layouts in schedule: {}", new_layouts.iter().format(", "));
+            let all_layouts = new_layouts.iter().format(", ").to_string();
+            log::info!("new layouts in schedule: {}", all_layouts);
             self.to_gui.send(ToGui::Layouts(new_layouts.clone())).unwrap();
             self.layouts = new_layouts;
         }

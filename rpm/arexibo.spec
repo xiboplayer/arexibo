@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           arexibo
-Version:        0.4.2
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Rust-based digital signage player for Xibo CMS
 
@@ -50,6 +50,9 @@ install -Dm644 arexibo.service %{buildroot}%{_userunitdir}/arexibo.service
 %{_datadir}/icons/hicolor/scalable/apps/arexibo.svg
 
 %changelog
+* Tue Dec 29 2026 Pau Aliagas <pau@xiboplayer.org> - 0.5.1-1
+- Follow upstream 0.5.1 (XMR over WebSocket)
+
 * Wed Nov 18 2026 Pau Aliagas <linuxnow@gmail.com> - 0.4.2-1
 - RPMs built for Fedora 44 and 45
 * Fri Sep 05 2026 Pau Aliagas <pau@xiboplayer.org> - 0.4.1-1
