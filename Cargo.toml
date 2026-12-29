@@ -1,7 +1,7 @@
 [package]
 name = "arexibo"
 description = "A client (player) for the Xibo signage system"
-version = "0.4.2"
+version = "0.5.1"
 rust-version = "1.75"
 edition = "2021"
 authors = ["Georg Brandl <g.brandl@fz-juelich.de>"]
@@ -17,7 +17,8 @@ path = "src/main.rs"
 # general
 anyhow = "1.0"
 base64 = "0.22"
-time = { version = "<=0.3.47", features = ["parsing", "formatting", "local-offset", "serde"] }
+byteorder = "1.5.0"
+time = { version = "<=0.3.41", features = ["parsing", "formatting", "local-offset", "serde"] }
 once_cell = "1.21"
 clap = { version = "<4.6", features = ["cargo", "derive"] }
 clap_lex = { version = "<1.1" }
@@ -32,7 +33,7 @@ dbus = "0.9"
 
 # crypto
 arc4 = "0.1"
-md-5 = "0.11"
+md-5 = "0.10"
 rsa = "0.9"
 
 # file formats
@@ -43,10 +44,10 @@ serde_json = "1.0"
 # network
 tiny_http = "0.12"
 ureq = { version = "<3.3", features = ["socks-proxy"] }
-# zmq-rs, unfortunately, hasn't had a release in 3 years,
-# but a newer commit is required for Rocky 10 not to segfault.
-# See https://github.com/birkenfeld/arexibo/issues/15
-zmq = { git = "https://github.com/erickt/rust-zmq", rev = "5d78967001abb1aece2fba878d6151cb66cd1767" }
+tungstenite = { version = "0.29.0", features = ["rustls-tls-webpki-roots"] }
+rustls = "0.23"
+rustls-pki-types = "1.14.1"
+webpki-roots = "1.0.7"
 
 # commands
 serialport = "4.8"
@@ -58,7 +59,7 @@ subprocess = "<=0.2.9"
 base64ct = "~1.6"
 rayon = "~1.10"
 rayon-core = "~1.12"
-indexmap = "~2.13"
+indexmap = "~2.11"
 
 [build-dependencies]
 cmake = "0.1"

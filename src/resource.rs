@@ -358,11 +358,6 @@ impl<W> HashingWriter<W> {
 impl<W> Write for HashingWriter<W> where W: Write {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let len = self.writer.write(buf)?;
-        // Hash only the bytes ACTUALLY written. A short write
-        // (len < buf.len()) would otherwise contaminate the running MD5
-        // with trailing unwritten bytes, silently corrupting the resource
-        // integrity check and rejecting every download that happened to
-        // short-write. Fixes #28.
         self.hasher.update(&buf[..len]);
         Ok(len)
     }
