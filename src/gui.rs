@@ -64,10 +64,9 @@ pub fn run(settings: PlayerSettings, screen: String, inspect: bool, debug: bool,
                     }
                 }
                 ToGui::WebHook(code) => {
-                    let code = CString::new(format!(
-                        "window.arexibo.trigger(\"{code}\");")).unwrap();
+                    let script = trigger_script(&code);
                     unsafe {
-                        cpp::run_js(code.as_ptr());
+                        cpp::run_js(script.as_ptr());
                     }
                 }
             }
@@ -86,6 +85,13 @@ fn window_title(name: &str) -> CString {
         log::warn!("removing NUL from display name {name:?}");
         CString::new(name.replace('\0', "")).unwrap_or_default()
     })
+}
+
+/// Make the script that passes a webhook's trigger code to the current layout.
+fn trigger_script(code: &str) -> CString {
+    // a JSON string is also a JavaScript one, and has no NUL
+    let code = serde_json::Value::from(code);
+    CString::new(format!("window.arexibo.trigger({code});")).expect("no NUL")
 }
 
 extern "C" fn callback(ptr: *mut c_void, typ: isize, arg1: isize, arg2: isize, _arg3: isize) {
@@ -246,4 +252,18 @@ fn test_schedule() {
 fn test_window_title() {
     assert_eq!(window_title("Lobby \u{e9}").to_str(), Ok("Lobby \u{e9}"));
     assert_eq!(window_title("Lob\0by\0").to_str(), Ok("Lobby"));
+}
+
+#[cfg(test)]
+#[test]
+fn test_trigger_script() {
+    for (code, script) in [
+        ("next page \u{e9}", "window.arexibo.trigger(\"next page \u{e9}\");"),
+        (r#"a"); evil(""#, r#"window.arexibo.trigger("a\"); evil(\"");"#),
+        (r"end\", r#"window.arexibo.trigger("end\\");"#),
+        ("a\nb", r#"window.arexibo.trigger("a\nb");"#),
+        ("a\0b", r#"window.arexibo.trigger("a\u0000b");"#),
+    ] {
+        assert_eq!(trigger_script(code).to_str(), Ok(script));
+    }
 }
