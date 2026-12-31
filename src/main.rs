@@ -55,7 +55,8 @@ struct Args {
     /// Clear the local file cache and re-download any files.
     #[arg(long)]
     clear: bool,
-    /// Enable debug logging, regardless of the log level set in the CMS.
+    /// Enable debug logging on the console.  What is sent to the CMS
+    /// depends on the log level set there.
     #[arg(long)]
     debug: bool,
     /// Disable HTTPS certificate verification.
@@ -84,7 +85,7 @@ fn main() {
 fn main_inner() -> anyhow::Result<()> {
     let args = Args::parse();
 
-    logger::set_initial_level(args.debug);
+    logger::set_console_level(args.debug);
 
     log::info!("Arexibo {} starting up...", clap::crate_version!());
 

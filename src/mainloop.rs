@@ -362,7 +362,6 @@ fn load_or_create_keypair(dir: &Path) -> Result<(RsaPrivateKey, String)> {
 #[cfg(test)]
 mod tests {
     use std::{io::{Read, Write}, net::TcpListener, sync::Arc, thread};
-    use log::LevelFilter;
     use parking_lot::Mutex;
     use super::*;
 
@@ -410,7 +409,7 @@ mod tests {
         address
     }
 
-    /// The level is global to the process, so this has to stay a single test.
+    /// The levels are global to the process, so this has to stay a single test.
     #[test]
     fn log_level_follows_cms() {
         let envdir = std::env::temp_dir().join(format!("arexibo-test-{}", std::process::id()));
@@ -430,39 +429,32 @@ mod tests {
         let (to_gui, _gui_rx) = crossbeam_channel::unbounded();
         let (_gui_tx, from_gui) = crossbeam_channel::unbounded();
         let _ = log::set_logger(&logger::Logger);
-        logger::set_initial_level(false);
+        logger::set_console_level(false);
 
-        // applied with the first settings
+        // applied with the first settings, also to what was logged before them
         let mut handler = Handler::new(&cms, false, &envdir, false, false,
                                        to_gui, from_gui).unwrap();
-        assert_eq!(log::max_level(), LevelFilter::Error);
+        assert!(!logger::pop_entries().iter().any(|e| e.category == "INFO"));
 
         // and with every change; returns the categories that go to the CMS
         let mut collect = |xml| {
             *from_cms.lock() = xml;
+            handler.collect_once().unwrap_err();
             logger::pop_entries();
             handler.collect_once().unwrap_err();
             logger::pop_entries().iter().map(|e| e.category).collect_vec()
         };
-        collect("<logLevel>audit</logLevel>");
-        assert_eq!(log::max_level(), LevelFilter::Debug);
-        assert!(collect("<logLevel>audit</logLevel>").contains(&"DEBUG"));
+        let sent = collect("<logLevel>audit</logLevel>");
+        assert!(sent.contains(&"INFO") && sent.contains(&"DEBUG"), "{sent:?}");
 
-        collect("<logLevel>off</logLevel>");
-        assert_eq!(log::max_level(), LevelFilter::Off);
         assert!(collect("<logLevel>off</logLevel>").is_empty());
 
         for unknown in ["", "<logLevel></logLevel>", "<logLevel>loud</logLevel>"] {
-            collect("<logLevel>error</logLevel>");
-            assert_eq!(log::max_level(), LevelFilter::Error);
-            collect(unknown);
-            assert_eq!(log::max_level(), LevelFilter::Info, "{unknown:?}");
+            let sent = collect("<logLevel>error</logLevel>");
+            assert!(!sent.contains(&"INFO"), "{sent:?}");
+            let sent = collect(unknown);
+            assert!(sent.contains(&"INFO") && !sent.contains(&"DEBUG"), "{unknown:?}: {sent:?}");
         }
-
-        // the command line wins
-        logger::set_initial_level(true);
-        collect("<logLevel>error</logLevel>");
-        assert_eq!(log::max_level(), LevelFilter::Debug);
 
         let _ = fs::remove_dir_all(&envdir);
     }
