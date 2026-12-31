@@ -89,7 +89,7 @@ impl Server {
             // any other static files
             url => {
                 let parts = url.split('?').collect_vec();
-                let path = dir.join(&parts[0][1..]);
+                let path = dir.join(parts[0].strip_prefix('/').unwrap_or(parts[0]));
 
                 let canonical_path = match path.canonicalize() {
                     Ok(p) if p.starts_with(dir) => p,
@@ -236,6 +236,23 @@ mod tests {
             }
         }
         Ok(answer.starts_with(b"HTTP/1.1 200"))
+    }
+
+    #[test]
+    fn serves_after_urls_without_slash() {
+        let server = Server::new(std::env::temp_dir(), 0).unwrap();
+        let addr = ("127.0.0.1", server.port());
+        server.start_pool();
+
+        for _ in 0..4 { // one for each thread
+            let mut conn = TcpStream::connect(addr).unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            conn.write_all(b"GET ?x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+            let mut answer = String::new();
+            conn.read_to_string(&mut answer).unwrap();
+            assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+        }
+        assert!(get(&mut TcpStream::connect(addr).unwrap()).unwrap());
     }
 
     #[test]
