@@ -91,7 +91,7 @@ impl Cms {
                 xmr_network_address: tree.parse_child("xmrNetworkAddress")?,
                 xmr_web_socket_address,
                 xmr_cms_key: tree.def_child("xmrCmsKey", "")?,
-                log_level: tree.parse_child("logLevel")?,
+                log_level: tree.def_child("logLevel", "info")?,
                 display_name: tree.parse_child("displayName")?,
                 stats_enabled: tree.parse_child::<i32>("statsEnabled")? != 0,
                 prevent_sleep: tree.parse_child::<i32>("preventSleep")? != 0,
