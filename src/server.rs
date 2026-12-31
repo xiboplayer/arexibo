@@ -5,6 +5,7 @@
 
 use std::{sync::Arc, fs, io::Read, io::Seek, thread, collections::HashMap};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use itertools::Itertools;
 use tiny_http::{Request, Response, ResponseBox, Header, StatusCode};
@@ -30,13 +31,22 @@ impl Server {
     }
 
     pub fn start_pool(self) {
+        let port = self.port();
         let server = Arc::new(self.server);
         for _ in 0..4 {
             let server = server.clone();
             let dir = self.dir.clone();
             thread::spawn(move || {
                 loop {
-                    let req = server.recv().unwrap();
+                    let req = match server.recv() {
+                        Ok(req) => req,
+                        Err(e) => {
+                            log::error!("web server closed its port, opening it again: {e}");
+                            Self::reopen(&dir, port).start_pool();
+                            // this server still gets requests from its open connections
+                            continue;
+                        }
+                    };
                     match Self::serve(&dir, &req) {
                         Ok(resp) => {  let _ = req.respond(resp); }
                         Err(e) => {
@@ -46,6 +56,18 @@ impl Server {
                     }
                 }
             });
+        }
+    }
+
+    /// Open the port again, which the webview already knows.
+    fn reopen(dir: &Path, port: u16) -> Self {
+        loop {
+            // the cause, such as too many open files, may last
+            thread::sleep(Duration::from_secs(1));
+            match Self::new(dir.into(), port) {
+                Ok(server) => return server,
+                Err(e) => log::error!("opening web server port {port}: {e:#}"),
+            }
         }
     }
 
@@ -67,7 +89,7 @@ impl Server {
             // any other static files
             url => {
                 let parts = url.split('?').collect_vec();
-                let path = dir.join(&parts[0][1..]);
+                let path = dir.join(parts[0].strip_prefix('/').unwrap_or(parts[0]));
 
                 let canonical_path = match path.canonicalize() {
                     Ok(p) if p.starts_with(dir) => p,
@@ -192,4 +214,69 @@ fn parse_range(total_size: u64, header: &str) -> Result<(u64, u64, u64)> {
     ensure!(from <= to && to < total_size, "invalid Range from/to");
     let size = to - from + 1;
     Ok((from, to, size))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::net::{TcpListener, TcpStream};
+    use std::time::Instant;
+    use super::*;
+
+    /// Request the empty favicon and return whether it was answered.
+    fn get(conn: &mut TcpStream) -> std::io::Result<bool> {
+        conn.set_read_timeout(Some(Duration::from_secs(5)))?;
+        conn.write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
+        let mut answer = Vec::new();
+        let mut buf = [0; 1024];
+        while !answer.ends_with(b"\r\n\r\n") {
+            match conn.read(&mut buf)? {
+                0 => return Ok(false),
+                n => answer.extend_from_slice(&buf[..n]),
+            }
+        }
+        Ok(answer.starts_with(b"HTTP/1.1 200"))
+    }
+
+    #[test]
+    fn serves_after_urls_without_slash() {
+        let server = Server::new(std::env::temp_dir(), 0).unwrap();
+        let addr = ("127.0.0.1", server.port());
+        server.start_pool();
+
+        for _ in 0..4 { // one for each thread
+            let mut conn = TcpStream::connect(addr).unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            conn.write_all(b"GET ?x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+            let mut answer = String::new();
+            conn.read_to_string(&mut answer).unwrap();
+            assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+        }
+        assert!(get(&mut TcpStream::connect(addr).unwrap()).unwrap());
+    }
+
+    #[test]
+    fn serves_again_after_failed_accept() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = listener.try_clone().unwrap();
+        let server = tiny_http::Server::from_listener(listener, None).unwrap();
+        Server { dir: std::env::temp_dir(), server }.start_pool();
+
+        let mut open_conn = TcpStream::connect(addr).unwrap();
+        assert!(get(&mut open_conn).unwrap());
+
+        // the accept() after the next connection does not block, but fails
+        handle.set_nonblocking(true).unwrap();
+        drop(handle);
+        assert!(get(&mut TcpStream::connect(addr).unwrap()).unwrap());
+        thread::sleep(Duration::from_millis(200));
+
+        let start = Instant::now();
+        while !TcpStream::connect(addr).and_then(|mut conn| get(&mut conn)).unwrap_or(false) {
+            assert!(start.elapsed() < Duration::from_secs(10), "no new connection is served");
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(get(&mut open_conn).unwrap());
+    }
 }
