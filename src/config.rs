@@ -59,7 +59,7 @@ impl PlayerSettings {
 }
 
 fn default_collect_interval() -> u64 { 900 }
-fn default_log_level() -> String { "debug".into() }
+fn default_log_level() -> String { "info".into() }
 fn default_embedded_server_port() -> u16 { 9696 }
 fn default_display_name() -> String { "Xibo".into() }
 
@@ -183,7 +183,7 @@ mod tests {
     fn player_settings_defaults() {
         let s: PlayerSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(s.collect_interval, 900);
-        assert_eq!(s.log_level, "debug");
+        assert_eq!(s.log_level, "info");
         assert_eq!(s.embedded_server_port, 9696);
         assert_eq!(s.display_name, "Xibo");
         assert!(!s.stats_enabled);
@@ -198,7 +198,7 @@ mod tests {
         assert!(s.stats_enabled);
         assert_eq!(s.display_name, "Lobby");
         // defaults for unspecified fields
-        assert_eq!(s.log_level, "debug");
+        assert_eq!(s.log_level, "info");
     }
 
     #[test]

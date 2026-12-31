@@ -336,6 +336,7 @@ impl Handler {
 
     /// Apply new player settings.
     fn update_settings(&mut self) {
+        logger::set_cms_level(&self.settings.log_level);
         // let the GUI know to reconfigure itself
         self.to_gui.send(ToGui::Settings(self.settings.clone())).unwrap();
     }
@@ -356,4 +357,113 @@ fn load_or_create_keypair(dir: &Path) -> Result<(RsaPrivateKey, String)> {
     };
     let pubkey = RsaPublicKey::from(&privkey).to_public_key_pem(Default::default())?;
     Ok((privkey, pubkey))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{io::{Read, Write}, net::TcpListener, sync::Arc, thread};
+    use log::LevelFilter;
+    use parking_lot::Mutex;
+    use super::*;
+
+    /// Start a CMS that accepts the display and sends it the given `logLevel`
+    /// element.  All calls other than RegisterDisplay fail.
+    fn fake_cms(log_level: Arc<Mutex<&'static str>>) -> String {
+        let xmr = TcpListener::bind("127.0.0.1:0").unwrap();
+        let xmr_port = xmr.local_addr().unwrap().port();
+        thread::spawn(move || {
+            let (mut stream, _) = xmr.accept().unwrap();
+            let mut greeting = [0; 64];
+            greeting[0] = 0xff;
+            greeting[9] = 0x7f;
+            greeting[10] = 3;
+            greeting[12..16].copy_from_slice(b"NULL");
+            stream.write_all(&greeting).unwrap();
+            stream.write_all(b"\x04\x06\x05READY").unwrap();
+            // keep the connection open
+            let _ = stream.read_to_end(&mut Vec::new());
+        });
+
+        let http = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", http.server_addr());
+        thread::spawn(move || for mut req in http.incoming_requests() {
+            let mut body = String::new();
+            req.as_reader().read_to_string(&mut body).unwrap();
+            let reply = if body.contains("<tns:RegisterDisplay>") {
+                let settings = format!(
+                    "<display code=\"READY\">{}<displayName>Test</displayName>\
+                     <xmrNetworkAddress>tcp://127.0.0.1:{xmr_port}</xmrNetworkAddress>\
+                     <statsEnabled>0</statsEnabled><preventSleep>0</preventSleep>\
+                     <collectInterval>300</collectInterval>\
+                     <screenShotRequestInterval>0</screenShotRequestInterval>\
+                     <embeddedServerPort>9696</embeddedServerPort>\
+                     <sizeX>0</sizeX><sizeY>0</sizeY><offsetX>0</offsetX><offsetY>0</offsetY>\
+                     </display>", log_level.lock());
+                format!("<Envelope><Body><RegisterDisplayResponse><ActivationMessage>{}\
+                         </ActivationMessage></RegisterDisplayResponse></Body></Envelope>",
+                        settings.replace('<', "&lt;"))
+            } else {
+                String::new()
+            };
+            let _ = req.respond(tiny_http::Response::from_string(reply));
+        });
+        address
+    }
+
+    /// The level is global to the process, so this has to stay a single test.
+    #[test]
+    fn log_level_follows_cms() {
+        let envdir = std::env::temp_dir().join(format!("arexibo-test-{}", std::process::id()));
+        fs::create_dir_all(&envdir).unwrap();
+        // creating a key of the normal size takes long in debug builds
+        RsaPrivateKey::new(&mut OsRng, 512).unwrap()
+            .write_pkcs8_pem_file(envdir.join("id_rsa"), Default::default()).unwrap();
+
+        let from_cms = Arc::new(Mutex::new("<logLevel>error</logLevel>"));
+        let cms = CmsSettings {
+            address: fake_cms(from_cms.clone()),
+            key: "key".into(),
+            display_id: "display".into(),
+            display_name: None,
+            proxy: None,
+        };
+        let (to_gui, _gui_rx) = crossbeam_channel::unbounded();
+        let (_gui_tx, from_gui) = crossbeam_channel::unbounded();
+        let _ = log::set_logger(&logger::Logger);
+        logger::set_initial_level(false);
+
+        // applied with the first settings
+        let mut handler = Handler::new(&cms, false, &envdir, false, false,
+                                       to_gui, from_gui).unwrap();
+        assert_eq!(log::max_level(), LevelFilter::Error);
+
+        // and with every change; returns the categories that go to the CMS
+        let mut collect = |xml| {
+            *from_cms.lock() = xml;
+            logger::pop_entries();
+            handler.collect_once().unwrap_err();
+            logger::pop_entries().iter().map(|e| e.category).collect_vec()
+        };
+        collect("<logLevel>audit</logLevel>");
+        assert_eq!(log::max_level(), LevelFilter::Debug);
+        assert!(collect("<logLevel>audit</logLevel>").contains(&"DEBUG"));
+
+        collect("<logLevel>off</logLevel>");
+        assert_eq!(log::max_level(), LevelFilter::Off);
+        assert!(collect("<logLevel>off</logLevel>").is_empty());
+
+        for unknown in ["", "<logLevel></logLevel>", "<logLevel>loud</logLevel>"] {
+            collect("<logLevel>error</logLevel>");
+            assert_eq!(log::max_level(), LevelFilter::Error);
+            collect(unknown);
+            assert_eq!(log::max_level(), LevelFilter::Info, "{unknown:?}");
+        }
+
+        // the command line wins
+        logger::set_initial_level(true);
+        collect("<logLevel>error</logLevel>");
+        assert_eq!(log::max_level(), LevelFilter::Debug);
+
+        let _ = fs::remove_dir_all(&envdir);
+    }
 }

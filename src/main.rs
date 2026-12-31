@@ -55,7 +55,7 @@ struct Args {
     /// Clear the local file cache and re-download any files.
     #[arg(long)]
     clear: bool,
-    /// Enable debug logging.
+    /// Enable debug logging, regardless of the log level set in the CMS.
     #[arg(long)]
     debug: bool,
     /// Disable HTTPS certificate verification.
@@ -69,7 +69,6 @@ struct Args {
 
 fn main() {
     log::set_logger(&logger::Logger).expect("failed to set logger");
-    log::set_max_level(log::LevelFilter::Debug);
     if let Err(e) = main_inner() {
         // Exit code 2: display not authorized yet (transient, keep retrying)
         // Exit code 1: actual error (bad config, CMS unreachable, etc.)
@@ -85,13 +84,9 @@ fn main() {
 fn main_inner() -> anyhow::Result<()> {
     let args = Args::parse();
 
-    log::info!("Arexibo {} starting up...", clap::crate_version!());
+    logger::set_initial_level(args.debug);
 
-    if args.debug {
-        log::set_max_level(log::LevelFilter::Debug);
-    } else {
-        log::set_max_level(log::LevelFilter::Info);
-    }
+    log::info!("Arexibo {} starting up...", clap::crate_version!());
 
     // check environment directory argument
     ensure!(args.envdir.exists(), "environment directory '{}' does not exist",
