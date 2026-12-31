@@ -30,7 +30,7 @@ pub fn run(settings: PlayerSettings, screen: String, inspect: bool, debug: bool,
     let cb_data = CallbackData { sender: fromgui_2, schedule: schedule.clone() };
     let cb_data = (Box::leak(Box::new(cb_data)) as *mut CallbackData).cast();
 
-    let title = CString::new(settings.display_name).unwrap();
+    let title = window_title(&settings.display_name);
     let base_uri = CString::new(base_uri).unwrap();
     let screen = CString::new(screen).unwrap();
     unsafe {
@@ -48,7 +48,7 @@ pub fn run(settings: PlayerSettings, screen: String, inspect: bool, debug: bool,
                     unsafe { cpp::screenshot(); }
                 }
                 ToGui::Settings(s) => {
-                    let title = CString::new(s.display_name).unwrap();
+                    let title = window_title(&s.display_name);
                     unsafe {
                         cpp::set_title(title.as_ptr());
                         cpp::set_size(s.pos_x as _, s.pos_y as _, s.size_x as _, s.size_y as _);
@@ -78,6 +78,14 @@ pub fn run(settings: PlayerSettings, screen: String, inspect: bool, debug: bool,
     unsafe {
         cpp::run();
     }
+}
+
+/// Make the window title from the display name, which can hold any text the CMS sends.
+fn window_title(name: &str) -> CString {
+    CString::new(name).unwrap_or_else(|_| {
+        log::warn!("removing NUL from display name {name:?}");
+        CString::new(name.replace('\0', "")).unwrap_or_default()
+    })
 }
 
 extern "C" fn callback(ptr: *mut c_void, typ: isize, arg1: isize, arg2: isize, _arg3: isize) {
@@ -231,4 +239,11 @@ fn test_schedule() {
     assert_eq!(schedule.next(), Some(3));
     assert_eq!(schedule.next(), Some(2));
     assert_eq!(schedule.update(vec![1, 3]), Some(1));
+}
+
+#[cfg(test)]
+#[test]
+fn test_window_title() {
+    assert_eq!(window_title("Lobby \u{e9}").to_str(), Ok("Lobby \u{e9}"));
+    assert_eq!(window_title("Lob\0by\0").to_str(), Ok("Lobby"));
 }
