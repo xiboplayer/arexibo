@@ -83,20 +83,20 @@ https://dl.xiboplayer.org/rpm/fedora/<fedora_version>/<arch>/arexibo-<version>-<
 https://dl.xiboplayer.org/rpm/fedora/<fedora_version>/SRPMS/arexibo-<version>-<release>.fc<fedora_version>.src.rpm
 ```
 
-For example, the current Fedora 43 x86_64 binary and matching SRPM:
+For example, the current Fedora 45 x86_64 binary and matching SRPM:
 
 ```bash
 # Binary install
-curl -O https://dl.xiboplayer.org/rpm/fedora/43/x86_64/arexibo-0.3.3-3.fc43.x86_64.rpm
-sudo dnf install ./arexibo-0.3.3-3.fc43.x86_64.rpm
+curl -O https://dl.xiboplayer.org/rpm/fedora/45/x86_64/arexibo-0.5.1-1.fc45.x86_64.rpm
+sudo dnf install ./arexibo-0.5.1-1.fc45.x86_64.rpm
 
 # SRPM download
-curl -O https://dl.xiboplayer.org/rpm/fedora/43/SRPMS/arexibo-0.3.3-3.fc43.src.rpm
+curl -O https://dl.xiboplayer.org/rpm/fedora/45/SRPMS/arexibo-0.5.1-1.fc45.src.rpm
 ```
 
-Old releases remain in the bucket — the SRPMS/ directory is append-only, so
-any historical release you want to rebuild or audit is reachable at its
-original URL.
+The repository keeps the newest two versions of each package, for the latest
+Fedora release only. For an older version, build the SRPM from its git tag
+(Option B below).
 
 With the SRPM in hand, rebuild a binary RPM for your distribution and
 architecture with either `rpmbuild --rebuild` (native toolchain) or `mock`
@@ -104,16 +104,13 @@ architecture with either `rpmbuild --rebuild` (native toolchain) or `mock`
 
 ```bash
 # Native rebuild
-rpmbuild --rebuild arexibo-0.3.3-3.fc43.src.rpm
+rpmbuild --rebuild arexibo-0.5.1-1.fc45.src.rpm
 
 # Clean-chroot rebuild via mock (reproducible; requires mock installed)
-mock -r fedora-43-x86_64 arexibo-0.3.3-3.fc43.src.rpm
-
-# Rebuild for a different Fedora release
-mock -r fedora-44-x86_64 arexibo-0.3.3-3.fc43.src.rpm
+mock -r fedora-45-x86_64 arexibo-0.5.1-1.fc45.src.rpm
 
 # Rebuild for aarch64 (if your host supports it)
-mock -r fedora-43-aarch64 arexibo-0.3.3-3.fc43.src.rpm
+mock -r fedora-45-aarch64 arexibo-0.5.1-1.fc45.src.rpm
 ```
 
 The resulting binary RPM lands in `~/rpmbuild/RPMS/<arch>/` (native) or
@@ -162,8 +159,8 @@ signing key. To verify a downloaded SRPM:
 sudo rpm --import https://dl.xiboplayer.org/rpm/RPM-GPG-KEY
 
 # Verify the SRPM signature
-rpm --checksig arexibo-0.3.3-3.fc43.src.rpm
-# Expected output: arexibo-0.3.3-3.fc43.src.rpm: digests signatures OK
+rpm --checksig arexibo-0.5.1-1.fc45.src.rpm
+# Expected output: arexibo-0.5.1-1.fc45.src.rpm: digests signatures OK
 ```
 
 ### Why SRPMs are worth keeping
