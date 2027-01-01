@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    uses: xiboplayer/.github/.github/workflows/build-rpm.yml@2f9f0f369ade9accb7afb1577a61d5a38e2883fc  # main
+    uses: xiboplayer/.github/.github/workflows/build-rpm.yml@93d071a9bfbabe59f012424f309f71e899b010e0  # main
     with:
       package-name: arexibo
       rpm-spec: 'rpm/arexibo.spec'
